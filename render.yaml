@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: monlimar-lost-and-found
+    runtime: docker
+    healthCheckPath: /
+    plan: free

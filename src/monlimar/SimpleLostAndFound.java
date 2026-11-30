@@ -1,7 +1,6 @@
 package monlimar;
 
 import java.util.ArrayList;
-import java.util.Scanner;
 import java.io.*;
 import java.net.*;
 import java.nio.file.*;
@@ -9,130 +8,23 @@ import java.util.HashMap;
 import java.util.Map;
 import com.sun.net.httpserver.*;
 
-// SimpleLostAndFound.java - SPLIT VERSION
-// Original PDF logic kept: login, console menu, 2 seed items, startWebsite, /add, /claim, search.
-// WHAT CHANGED: loginPage() and buildPage() that built HTML with StringBuilder are REMOVED.
-// HTML is now in WebContent/index.html, CSS in WebContent/css/style.css, JS in WebContent/js/app.js.
-// Java now only serves static files + JSON API: GET /api/items, POST /api/add, POST /api/claim
-// Run: Right-click SimpleLostAndFound.java > Run As > Java Application, then open http://localhost:5000
+// Web-only Monlimar Lost & Found server.
+// HTML, CSS, and JavaScript are served from WebContent; this class provides the JSON API.
 public class SimpleLostAndFound {
     static ArrayList<Item> sharedItems;
-    static String currentRole = "";
-    static String currentName = "";
-    static String currentId = "";
 
-    static void login(Scanner sc) {
-        System.out.println("--- Monlimar Login ---");
-        System.out.println("1. Student");
-        System.out.println("2. Employee");
-        System.out.print("Are you a Student or an Employee? Choose 1 or 2: ");
-        String c = sc.nextLine().trim();
-        if (c.equals("2")) currentRole = "Employee";
-        else currentRole = "Student";
-        System.out.print("Enter Name: ");
-        currentName = sc.nextLine();
-        System.out.print("Enter School ID / Employee ID: ");
-        currentId = sc.nextLine();
-        System.out.println("Logged in as " + currentRole + " - " + currentName + " (" + currentId + ")");
-    }
+    public static void main(String[] args) throws IOException {
+        sharedItems = new ArrayList<>();
+        sharedItems.add(new Item("Aquaflask", "Personal Belongings", "Blue bottle with name tag Mike", "2026-11-18"));
+        sharedItems.add(new Item("Scientific Calculator", "Electronics", "Black Casio near JHS building", "2026-11-19"));
 
-    public static void main(String[] args) {
-        ArrayList<Item> items = new ArrayList<>();
-        Scanner sc = new Scanner(System.in);
-        login(sc);
-
-        // Seed items - EXACTLY as in PDF
-        items.add(new Item("Aquaflask", "Personal Belongings", "Blue bottle with name tag Mike", "2026-11-18"));
-        items.add(new Item("Scientific Calculator", "Electronics", "Black Casio near JHS building", "2026-11-19"));
-        sharedItems = items;
-        startWebsite();
-
-        while (true) {
-            System.out.println("\n--- Monlimar Lost & Found ---");
-            System.out.println("Logged in as: " + currentRole + " - " + currentName + " (" + currentId + ")");
-            System.out.println("1. Search Item by Keyword");
-            if (currentRole.equals("Employee")) {
-                System.out.println("2. Add Found Item (Office)");
-            }
-            System.out.println("3. View All Items");
-            if (currentRole.equals("Employee")) {
-                System.out.println("4. Mark Item as Claimed");
-            }
-            System.out.println("5. Exit");
-            System.out.print("Choose: ");
-            String line = sc.nextLine().trim();
-            if (line.isEmpty()) continue;
-            int choice;
-            try { choice = Integer.parseInt(line); } catch (Exception e) { System.out.println("Invalid choice."); continue; }
-
-            if (choice == 1) {
-                System.out.print("Enter keyword (e.g., blue, Mike, calculator): ");
-                String key = sc.nextLine().toLowerCase();
-                boolean foundAny = false;
-                for (int i = 0; i < items.size(); i++) {
-                    Item it = items.get(i);
-                    if (it.name.toLowerCase().contains(key)
-                            || it.category.toLowerCase().contains(key)
-                            || it.description.toLowerCase().contains(key)) {
-                        it.display(i + 1);
-                        foundAny = true;
-                    }
-                }
-                if (!foundAny) System.out.println("No matching items found.");
-            } else if (choice == 2) {
-                if (!currentRole.equals("Employee")) {
-                    System.out.println("Only Employee can add items.");
-                    continue;
-                }
-                System.out.print("Item name: ");
-                String name = sc.nextLine();
-                System.out.print("Category (Electronics / Personal Belongings / School Supplies): ");
-                String category = sc.nextLine();
-                System.out.print("Description (color, brand, name tag): ");
-                String desc = sc.nextLine();
-                System.out.print("Date found (YYYY-MM-DD): ");
-                String date = sc.nextLine();
-                while (!date.matches("\\d{4}-\\d{2}-\\d{2}")) {
-                    System.out.print("Invalid date. Use YYYY-MM-DD: ");
-                    date = sc.nextLine();
-                }
-                items.add(new Item(name, category, desc, date));
-                System.out.println("Item added!");
-            } else if (choice == 3) {
-                for (int i = 0; i < items.size(); i++) {
-                    items.get(i).display(i + 1);
-                }
-            } else if (choice == 4) {
-                if (!currentRole.equals("Employee")) {
-                    System.out.println("Only Employee can mark as claimed.");
-                    continue;
-                }
-                System.out.print("Enter item number to mark as claimed: ");
-                int num = Integer.parseInt(sc.nextLine()) - 1;
-                if (num >= 0 && num < items.size()) {
-                    items.get(num).claimed = true;
-                    System.out.println("Marked as claimed.");
-                } else {
-                    System.out.println("Invalid item number.");
-                }
-            } else if (choice == 5) {
-                System.out.println("Goodbye!");
-                break;
-            }
-        }
-        sc.close();
-    }
-
-    static void startWebsite() {
-        try {
-            HttpServer server = HttpServer.create(new InetSocketAddress(5000), 0);
-            server.createContext("/", new WebHandler());
-            server.setExecutor(null);
-            server.start();
-            System.out.println("Website running at http://localhost:5000");
-        } catch (Exception e) {
-            System.out.println("Website failed: " + e);
-        }
+        // Render provides PORT; 10000 is a convenient local/default fallback.
+        int port = Integer.parseInt(System.getenv().getOrDefault("PORT", "10000"));
+        HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
+        server.createContext("/", new WebHandler());
+        server.setExecutor(null);
+        server.start();
+        System.out.println("Website running on port " + port);
     }
 
     static class WebHandler implements HttpHandler {
@@ -149,7 +41,7 @@ public class SimpleLostAndFound {
             }
             Map<String, String> params = getParams(query);
 
-            // --- JSON API (used by WebContent/js/app.js) ---
+            // JSON API (used by WebContent/js/app.js)
             if (path.equals("/api/items")) {
                 String key = params.getOrDefault("search", "").toLowerCase();
                 StringBuilder sb = new StringBuilder();
@@ -179,7 +71,6 @@ public class SimpleLostAndFound {
                     if (img.startsWith("data:image")) img = img.replace(" ", "+");
                     sharedItems.add(new Item(name2, params.get("category"), params.get("description"), params.get("date"), img));
                 }
-                // JS expects JSON, old form expects redirect - handle both
                 if (path.equals("/api/add")) { sendJson(ex, "{\"ok\":true}"); }
                 else { redirect(ex, params); }
                 return;
@@ -197,7 +88,7 @@ public class SimpleLostAndFound {
                 return;
             }
 
-            // --- Static files: WebContent/index.html, css/style.css, js/app.js ---
+            // Static files: WebContent/index.html, css/style.css, and js/app.js
             serveStatic(ex, path);
         }
 
@@ -216,16 +107,15 @@ public class SimpleLostAndFound {
             os.write(b); os.close();
         }
         private void redirect(HttpExchange ex, Map<String, String> p) throws IOException {
-            String loc = "/?role=" + URLEncoder.encode(p.getOrDefault("role",""), "UTF-8")
-                    + "&name=" + URLEncoder.encode(p.getOrDefault("name",""), "UTF-8")
-                    + "&id=" + URLEncoder.encode(p.getOrDefault("id",""), "UTF-8");
+            String loc = "/?role=" + URLEncoder.encode(p.getOrDefault("role", ""), "UTF-8")
+                    + "&name=" + URLEncoder.encode(p.getOrDefault("name", ""), "UTF-8")
+                    + "&id=" + URLEncoder.encode(p.getOrDefault("id", ""), "UTF-8");
             ex.getResponseHeaders().set("Location", loc);
             ex.sendResponseHeaders(302, -1);
             ex.close();
         }
         private void serveStatic(HttpExchange ex, String path) throws IOException {
             if (path.equals("/")) path = "/index.html";
-            // Try WebContent/ first (Eclipse project root), then fallback
             Path[] tries = { Paths.get("WebContent" + path), Paths.get("WebContent/index.html") };
             Path file = tries[0];
             if (!Files.exists(file)) file = tries[1];
